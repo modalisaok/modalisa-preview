@@ -149,6 +149,32 @@
     document.querySelectorAll('[data-rv]').forEach(function (b) { b.addEventListener('click', function () { car.go(+b.getAttribute('data-rv')); }); });
   }
 
+
+  /* ---------- Copiar link del producto (un link por modelo) ---------- */
+  function copyText(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, ko) {
+      var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy') ? ok() : ko(); } catch (er) { ko(er); } document.body.removeChild(ta);
+    });
+  }
+  var live = document.createElement('p'); live.className = 'sr-live'; live.setAttribute('aria-live', 'polite');
+  live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'; document.body.appendChild(live);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.copy-link');
+    if (!b) return;
+    var url = new URL(b.getAttribute('data-copy'), location.href);
+    url.search = ''; url.hash = '';
+    var label = b.querySelector('span'), prev = 'Copiar link';
+    copyText(url.href).then(function () {
+      label.textContent = '¡Link copiado!'; b.classList.add('ok'); live.textContent = 'Link copiado';
+    }, function () {
+      window.prompt('Copiá este link:', url.href);
+    });
+    clearTimeout(b._t); b._t = setTimeout(function () { label.textContent = prev; b.classList.remove('ok'); live.textContent = ''; }, 2200);
+  });
+
   /* ---------- Formulario +200 / +500 / marca propia (misma lógica que la web anterior) ---------- */
   var fd = document.getElementById('form-dlg');
   if (fd) {
