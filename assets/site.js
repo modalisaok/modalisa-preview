@@ -61,12 +61,18 @@
   var lb = document.getElementById('lightbox');
   function openLb(src, alt) {
     if (!lb) return;
-    var im = lb.querySelector('img'); im.src = src; im.alt = alt || '';
+    var im = lb.querySelector('img'); im.classList.remove('zoomed'); im.src = src; im.alt = alt || '';
     if (lb.showModal) lb.showModal(); else lb.setAttribute('open', '');
   }
   document.addEventListener('click', function (e) {
     var z = e.target.closest && e.target.closest('[data-zoom]');
-    if (z) { var img = z.tagName === 'IMG' ? z : z.querySelector('img'); openLb(z.getAttribute('data-zoom') || img.currentSrc || img.src, img.alt); }
+    if (z) {
+      var img = z.tagName === 'IMG' ? z : z.querySelector('img');
+      openLb(z.getAttribute('data-zoom') || (img && (img.currentSrc || img.src)), z.getAttribute('data-zoom-alt') || (img && img.alt));
+      if (z.classList.contains('btn-palette')) track('view_color_chart', { product: (document.getElementById('pdp') || {}).getAttribute ? document.getElementById('pdp').getAttribute('data-name') : '' });
+    }
+    var lz = e.target.closest && e.target.closest('.lb-scroll img');
+    if (lz) lz.classList.toggle('zoomed');
     if (e.target.matches && e.target.matches('dialog')) e.target.close();
   });
   document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
@@ -103,6 +109,45 @@
   /* ---------- Opiniones: ver todas ---------- */
   var rm = document.getElementById('rev-more'), ms = document.getElementById('masonry');
   if (rm && ms) rm.addEventListener('click', function () { ms.classList.remove('collapsed'); rm.hidden = true; track('reviews_expand', {}); });
+
+
+  /* ---------- V2: volver arriba ---------- */
+  var tt = document.getElementById('to-top');
+  if (tt) {
+    tt.hidden = false;
+    var onS = function () { tt.classList.toggle('show', window.scrollY > 400); };
+    window.addEventListener('scroll', onS, { passive: true }); onS();
+    tt.addEventListener('click', function () {
+      var rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: rm ? 'auto' : 'smooth' });
+      var sk = document.querySelector('.logo'); if (sk) sk.focus({ preventScroll: true });
+    });
+  }
+
+  /* ---------- V2: indicadores de carruseles (opiniones) ---------- */
+  function carousel(track, onIdx) {
+    if (!track) return;
+    var items = [].slice.call(track.children);
+    function idx() {
+      var r = track.getBoundingClientRect(), c = r.left + r.width / 2, best = 0, bd = 1e9;
+      items.forEach(function (it, i) { var b = it.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - c); if (d < bd) { bd = d; best = i; } });
+      return best;
+    }
+    var t; track.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(function () { onIdx(idx(), items.length); }, 60); }, { passive: true });
+    onIdx(0, items.length);
+    return { go: function (d) { var i = Math.max(0, Math.min(items.length - 1, idx() + d)); var it = items[i]; track.scrollTo({ left: it.offsetLeft - (track.clientWidth - it.clientWidth) / 2, behavior: 'smooth' }); } };
+  }
+  var qd = document.getElementById('quotes-dots');
+  if (qd) {
+    var qn = document.getElementById('quotes').children.length;
+    for (var k = 0; k < qn; k++) qd.appendChild(document.createElement('i'));
+    carousel(document.getElementById('quotes'), function (i) { [].forEach.call(qd.children, function (d, k2) { d.classList.toggle('on', k2 === i); }); });
+  }
+  var rc = document.getElementById('rev-count');
+  if (rc) {
+    var car = carousel(document.getElementById('masonry'), function (i, n) { rc.textContent = (i + 1) + ' / ' + n; });
+    document.querySelectorAll('[data-rv]').forEach(function (b) { b.addEventListener('click', function () { car.go(+b.getAttribute('data-rv')); }); });
+  }
 
   /* ---------- Formulario +200 / +500 / marca propia (misma lógica que la web anterior) ---------- */
   var fd = document.getElementById('form-dlg');
@@ -162,18 +207,33 @@
     var qBtns = [].slice.call(document.querySelectorAll('[data-qty]'));
     var sBtns = [].slice.call(document.querySelectorAll('[data-size]'));
     var cta = document.getElementById('pdp-wa'), msgEl = document.getElementById('pdp-msg');
-    var sel = { qty: null, size: null };
+    var cBtns = [].slice.call(document.querySelectorAll('.sw'));
+    var cMsg = document.getElementById('csel-msg');
+    var sel = { qty: null, size: null, colors: [] };
     function upd() {
       var m = 'Hola MODALISA. Estoy interesado en ' + name + ' y quisiera consultar por una compra mayorista.';
+      if (sel.colors.length) m += (sel.colors.length > 1 ? ' Colores: ' : ' Color: ') + sel.colors.join(', ') + '.';
       if (sel.size) m += ' Talle: ' + sel.size + '.';
       if (sel.qty !== null) m += ' Cantidad aproximada: ' + rows[sel.qty].cells[0].textContent + '.';
       cta.href = waLink(m); msgEl.textContent = '“' + m + '”';
       rows.forEach(function (r, k) { r.classList.toggle('on', k === sel.qty); });
       qBtns.forEach(function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-qty') === sel.qty); });
       sBtns.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-size') === sel.size); });
+      cBtns.forEach(function (b) { b.setAttribute('aria-pressed', sel.colors.indexOf(b.getAttribute('data-color')) > -1); });
+      if (cMsg) {
+        if (sel.colors.length) { cMsg.innerHTML = ''; var t = document.createElement('span'); t.textContent = (sel.colors.length > 1 ? 'Elegiste: ' : 'Elegiste: '); var b2 = document.createElement('b'); b2.textContent = sel.colors.join(', '); cMsg.appendChild(t); cMsg.appendChild(b2); var s2 = document.createElement('span'); s2.textContent = ' · se suma a tu consulta'; cMsg.appendChild(s2); }
+        else cMsg.textContent = 'Tocá uno o varios colores para sumarlos a tu consulta (opcional).';
+      }
     }
     qBtns.forEach(function (b) { b.addEventListener('click', function () { var v = +b.getAttribute('data-qty'); sel.qty = sel.qty === v ? null : v; upd(); }); });
     sBtns.forEach(function (b) { b.addEventListener('click', function () { var v = b.getAttribute('data-size'); sel.size = sel.size === v ? null : v; upd(); }); });
+    cBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-color'), i = sel.colors.indexOf(v);
+        if (i > -1) sel.colors.splice(i, 1); else { sel.colors.push(v); track('select_color', { product: name, color: v }); }
+        upd();
+      });
+    });
     if (cta) upd();
   }
 })();
