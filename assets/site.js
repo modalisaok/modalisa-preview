@@ -23,7 +23,7 @@
 
   /* Clics a WhatsApp: se mide el clic (no es un mensaje enviado ni una venta) */
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[href*="wa.me/"]');
+    var a = e.target.closest && e.target.closest('a[href*="wa.me/"], a[href*="api.whatsapp.com/"]');
     if (a) {
       track('whatsapp_click', { cta_location: a.getAttribute('data-loc') || 'sin_definir', product: a.getAttribute('data-product') || undefined });
       if (a.getAttribute('data-product')) track('wholesale_inquiry_click', { product: a.getAttribute('data-product'), cta_location: a.getAttribute('data-loc') || '' });
